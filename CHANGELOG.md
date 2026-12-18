@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0 - 2026-12-19
+
+### Changed
+
+- Redesigned the Windows GUI with a softer, lower-saturation palette, rounded inputs, buttons and cards, and a clearer visual hierarchy.
+- Added a prominent `nt_db` location guide on the QQNT page with the full QQ settings path and directory format.
+- Updated the default QQNT layout so the database instructions, helper actions and privacy notes are easier to scan.
+
 ## 1.2.0 - 2026-12-19
 
 ### Added

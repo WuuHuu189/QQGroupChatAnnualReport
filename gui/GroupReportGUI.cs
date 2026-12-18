@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -11,11 +12,210 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("群聊年度报告生成器")]
 [assembly: AssemblyDescription("从聊天 JSON 或本机 QQNT 数据库生成群聊年度报告")]
 [assembly: AssemblyProduct("群聊年度报告生成器")]
-[assembly: AssemblyVersion("1.2.0.0")]
-[assembly: AssemblyFileVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyFileVersion("1.3.0.0")]
 
 namespace GroupReportGui
 {
+    internal static class UiShapes
+    {
+        public static GraphicsPath RoundedRectangle(Rectangle bounds, int radius)
+        {
+            int diameter = radius * 2;
+            Rectangle arc = new Rectangle(bounds.Location, new Size(diameter, diameter));
+            GraphicsPath path = new GraphicsPath();
+            if (radius <= 0)
+            {
+                path.AddRectangle(bounds);
+                return path;
+            }
+            path.AddArc(arc, 180, 90);
+            arc.X = bounds.Right - diameter;
+            path.AddArc(arc, 270, 90);
+            arc.Y = bounds.Bottom - diameter;
+            path.AddArc(arc, 0, 90);
+            arc.X = bounds.Left;
+            path.AddArc(arc, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+    }
+
+    internal sealed class SoftPanel : Panel
+    {
+        public int CornerRadius { get; set; }
+        public Color FillColor { get; set; }
+        public Color BorderColor { get; set; }
+        public int BorderWidth { get; set; }
+
+        public SoftPanel()
+        {
+            CornerRadius = 12;
+            FillColor = Color.White;
+            BorderColor = Color.FromArgb(222, 221, 232);
+            BorderWidth = 1;
+            SetStyle(
+                ControlStyles.UserPaint |
+                ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw,
+                true
+            );
+        }
+
+        protected override void OnResize(EventArgs eventargs)
+        {
+            base.OnResize(eventargs);
+            if (Width > 1 && Height > 1)
+            {
+                using (GraphicsPath path = UiShapes.RoundedRectangle(
+                    new Rectangle(0, 0, Width - 1, Height - 1),
+                    Math.Min(CornerRadius, Math.Min(Width, Height) / 2)
+                ))
+                {
+                    Region old = Region;
+                    Region = new Region(path);
+                    if (old != null) old.Dispose();
+                }
+            }
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath path = UiShapes.RoundedRectangle(
+                new Rectangle(0, 0, Width - 1, Height - 1),
+                Math.Min(CornerRadius, Math.Min(Width, Height) / 2)
+            ))
+            using (SolidBrush brush = new SolidBrush(FillColor))
+            {
+                e.Graphics.FillPath(brush, path);
+            }
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            base.OnPaint(e);
+            if (BorderWidth <= 0) return;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (GraphicsPath path = UiShapes.RoundedRectangle(
+                new Rectangle(0, 0, Width - 1, Height - 1),
+                Math.Min(CornerRadius, Math.Min(Width, Height) / 2)
+            ))
+            using (Pen pen = new Pen(BorderColor, BorderWidth))
+            {
+                e.Graphics.DrawPath(pen, path);
+            }
+        }
+    }
+
+    internal sealed class SoftButton : Button
+    {
+        private bool hovered;
+
+        public Color FillColor { get; set; }
+        public Color HoverColor { get; set; }
+        public Color BorderColor { get; set; }
+        public Color TextColor { get; set; }
+        public int CornerRadius { get; set; }
+
+        public SoftButton()
+        {
+            FillColor = Color.White;
+            HoverColor = Color.FromArgb(244, 243, 250);
+            BorderColor = Color.FromArgb(216, 215, 228);
+            TextColor = Color.FromArgb(49, 46, 66);
+            CornerRadius = 9;
+            FlatStyle = FlatStyle.Flat;
+            FlatAppearance.BorderSize = 0;
+            Cursor = Cursors.Hand;
+            SetStyle(
+                ControlStyles.UserPaint |
+                ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.SupportsTransparentBackColor,
+                true
+            );
+            BackColor = Color.Transparent;
+        }
+
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            hovered = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            hovered = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            Invalidate();
+            base.OnEnabledChanged(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs pevent)
+        {
+            Color parentColor = Parent != null ? Parent.BackColor : Color.FromArgb(247, 245, 241);
+            if (parentColor == Color.Transparent)
+            {
+                parentColor = Color.FromArgb(247, 245, 241);
+            }
+            pevent.Graphics.Clear(parentColor);
+            pevent.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+
+            Rectangle bounds = new Rectangle(0, 0, Width - 1, Height - 1);
+            Color fill = !Enabled
+                ? Color.FromArgb(238, 237, 243)
+                : hovered ? HoverColor : FillColor;
+            Color border = !Enabled ? Color.FromArgb(228, 227, 235) : BorderColor;
+            Color text = !Enabled ? Color.FromArgb(154, 151, 168) : TextColor;
+            using (GraphicsPath path = UiShapes.RoundedRectangle(bounds, CornerRadius))
+            using (SolidBrush brush = new SolidBrush(fill))
+            using (Pen pen = new Pen(border, 1))
+            {
+                pevent.Graphics.FillPath(brush, path);
+                pevent.Graphics.DrawPath(pen, path);
+            }
+            Rectangle textRect = new Rectangle(4, 0, Width - 8, Height);
+            TextRenderer.DrawText(
+                pevent.Graphics,
+                Text,
+                Font,
+                textRect,
+                text,
+                TextFormatFlags.HorizontalCenter |
+                TextFormatFlags.VerticalCenter |
+                TextFormatFlags.EndEllipsis |
+                TextFormatFlags.NoPadding
+            );
+        }
+    }
+
+    internal sealed class GradientPanel : Panel
+    {
+        public Color StartColor { get; set; }
+        public Color EndColor { get; set; }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            using (LinearGradientBrush brush = new LinearGradientBrush(
+                ClientRectangle,
+                StartColor,
+                EndColor,
+                0F
+            ))
+            {
+                e.Graphics.FillRectangle(brush, ClientRectangle);
+            }
+        }
+    }
+
     internal static class Program
     {
         [DllImport("user32.dll")]
@@ -39,13 +239,18 @@ namespace GroupReportGui
 
     internal sealed class MainForm : Form
     {
-        private static readonly Color Ink = Color.FromArgb(23, 22, 43);
-        private static readonly Color Paper = Color.FromArgb(255, 249, 237);
-        private static readonly Color White = Color.FromArgb(255, 254, 250);
-        private static readonly Color Lime = Color.FromArgb(199, 255, 74);
-        private static readonly Color Indigo = Color.FromArgb(79, 93, 255);
-        private static readonly Color Coral = Color.FromArgb(255, 100, 100);
-        private static readonly Color Muted = Color.FromArgb(105, 102, 122);
+        private static readonly Color Ink = Color.FromArgb(49, 46, 66);
+        private static readonly Color Paper = Color.FromArgb(247, 245, 241);
+        private static readonly Color White = Color.FromArgb(255, 255, 255);
+        private static readonly Color Lime = Color.FromArgb(112, 121, 242);
+        private static readonly Color AccentDark = Color.FromArgb(82, 91, 204);
+        private static readonly Color AccentSoft = Color.FromArgb(237, 238, 255);
+        private static readonly Color Indigo = Color.FromArgb(112, 121, 242);
+        private static readonly Color Coral = Color.FromArgb(222, 132, 143);
+        private static readonly Color Muted = Color.FromArgb(119, 116, 136);
+        private static readonly Color BorderSoft = Color.FromArgb(222, 221, 232);
+        private static readonly Color GuideFill = Color.FromArgb(243, 244, 255);
+        private static readonly Color GuideBorder = Color.FromArgb(207, 211, 247);
         private static readonly Font UiFont = new Font("Microsoft YaHei UI", 9F);
 
         private readonly string appDir;
@@ -104,8 +309,8 @@ namespace GroupReportGui
             runJs = Path.Combine(appDir, "run.js");
 
             Text = "群聊年度报告生成器";
-            ClientSize = new Size(940, 760);
-            MinimumSize = new Size(900, 720);
+            ClientSize = new Size(980, 780);
+            MinimumSize = new Size(960, 760);
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
@@ -153,35 +358,39 @@ namespace GroupReportGui
 
         private Panel BuildHeader()
         {
-            Panel header = new Panel();
+            GradientPanel header = new GradientPanel();
+            header.StartColor = Color.FromArgb(55, 52, 82);
+            header.EndColor = Color.FromArgb(84, 88, 139);
+            header.BackColor = header.StartColor;
             header.Dock = DockStyle.Top;
-            header.Height = 78;
-            header.BackColor = Ink;
+            header.Height = 76;
 
             Label title = new Label();
             title.Text = "群聊年度报告";
             title.ForeColor = White;
+            title.BackColor = Color.Transparent;
             title.Font = new Font("Microsoft YaHei UI", 20F, FontStyle.Bold);
             title.AutoSize = true;
-            title.Location = new Point(24, 13);
+            title.Location = new Point(28, 11);
             header.Controls.Add(title);
 
             Label sub = new Label();
-            sub.Text = "从 JSON 或本机 QQNT 数据库生成年度纪念册";
-            sub.ForeColor = Color.FromArgb(184, 182, 205);
+            sub.Text = "从 JSON 或本机 QQNT 数据库，生成本地年度纪念册";
+            sub.ForeColor = Color.FromArgb(215, 217, 234);
+            sub.BackColor = Color.Transparent;
             sub.Font = new Font("Microsoft YaHei UI", 9.5F);
             sub.AutoSize = true;
-            sub.Location = new Point(27, 51);
+            sub.Location = new Point(31, 49);
             header.Controls.Add(sub);
 
             Label badge = new Label();
             badge.Text = "LOCAL · PRIVATE";
-            badge.ForeColor = Ink;
-            badge.BackColor = Lime;
+            badge.ForeColor = White;
+            badge.BackColor = Color.FromArgb(112, 121, 242);
             badge.Font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
             badge.AutoSize = true;
             badge.Padding = new Padding(8, 4, 8, 4);
-            badge.Location = new Point(790, 24);
+            badge.Location = new Point(822, 23);
             header.Controls.Add(badge);
             return header;
         }
@@ -191,7 +400,13 @@ namespace GroupReportGui
             TabControl tabs = new TabControl();
             tabs.Dock = DockStyle.Fill;
             tabs.Font = UiFont;
-            tabs.Padding = new Point(18, 6);
+            tabs.BackColor = Paper;
+            tabs.DrawMode = TabDrawMode.OwnerDrawFixed;
+            tabs.SizeMode = TabSizeMode.Fixed;
+            tabs.Appearance = TabAppearance.FlatButtons;
+            tabs.ItemSize = new Size(162, 36);
+            tabs.Padding = new Point(20, 6);
+            tabs.DrawItem += DrawTabHeader;
 
             TabPage jsonPage = new TabPage("从聊天 JSON 生成");
             jsonPage.BackColor = Paper;
@@ -211,6 +426,48 @@ namespace GroupReportGui
             return tabs;
         }
 
+        private void DrawTabHeader(object sender, DrawItemEventArgs e)
+        {
+            TabControl tabs = (TabControl)sender;
+            bool selected = e.Index == tabs.SelectedIndex;
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            using (SolidBrush background = new SolidBrush(Paper))
+            {
+                e.Graphics.FillRectangle(background, e.Bounds);
+            }
+            Rectangle bounds = new Rectangle(
+                e.Bounds.X + 4,
+                e.Bounds.Y + 4,
+                e.Bounds.Width - 8,
+                e.Bounds.Height - 8
+            );
+            using (GraphicsPath path = UiShapes.RoundedRectangle(bounds, 11))
+            using (SolidBrush fill = new SolidBrush(selected ? AccentSoft : Paper))
+            using (Pen border = new Pen(selected ? GuideBorder : Color.Transparent, 1))
+            {
+                e.Graphics.FillPath(fill, path);
+                if (selected) e.Graphics.DrawPath(border, path);
+            }
+            Font drawFont = selected ? new Font(UiFont, FontStyle.Bold) : UiFont;
+            try
+            {
+                TextRenderer.DrawText(
+                    e.Graphics,
+                    tabs.TabPages[e.Index].Text,
+                    drawFont,
+                    bounds,
+                    selected ? AccentDark : Ink,
+                    TextFormatFlags.HorizontalCenter |
+                    TextFormatFlags.VerticalCenter |
+                    TextFormatFlags.NoPadding
+                );
+            }
+            finally
+            {
+                if (selected) drawFont.Dispose();
+            }
+        }
+
         private void BuildJsonPage(Panel page)
         {
             int y = 18;
@@ -222,13 +479,13 @@ namespace GroupReportGui
 
             Label yearLabel = MakeLabel("报告年份", 28, y + 5, 120);
             page.Controls.Add(yearLabel);
-            txtJsonYear = MakeTextBox(158, y, 100);
+            txtJsonYear = MakeTextBox(0, 0, 100);
+            WrapModernInput(page, txtJsonYear, 154, y - 2, 112);
             txtJsonYear.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-            page.Controls.Add(txtJsonYear);
-            Label yearHint = MakeHint("留空则使用 JSON 中最后出现消息的年份", 270, y + 5);
+            Label yearHint = MakeHint("留空则使用 JSON 中最后出现消息的年份", 282, y + 4);
             page.Controls.Add(yearHint);
 
-            y += 42;
+            y += 38;
             chkJsonAnonymous = MakeCheck("群名匿名化", 158, y, false);
             chkJsonPdf = MakeCheck("生成 PDF", 292, y, true);
             chkJsonInitConfig = MakeCheck("生成配置骨架", 410, y, false);
@@ -238,43 +495,83 @@ namespace GroupReportGui
             page.Controls.Add(chkJsonInitConfig);
             page.Controls.Add(chkJsonOpenReport);
 
-            y += 48;
-            btnGenerateJson = MakePrimaryButton("生成年度报告", 158, y, 170);
+            y += 46;
+            btnGenerateJson = MakePrimaryButton("生成年度报告", 158, y, 180);
             btnGenerateJson.Click += delegate { RunJsonReport(); };
             page.Controls.Add(btnGenerateJson);
 
-            Button clear = MakeSecondaryButton("清空日志", 342, y, 105);
+            Button clear = MakeSecondaryButton("清空日志", 352, y, 112);
             clear.Click += delegate { txtLog.Clear(); };
             page.Controls.Add(clear);
 
-            Label note = new Label();
-            note.Text = "默认使用群里的原始成员昵称，默认不复制图片。\r\n只有配置里 selected_images 明确列出的图片会进入公开报告。";
-            note.ForeColor = Muted;
-            note.AutoSize = true;
-            note.Location = new Point(158, y + 55);
-            page.Controls.Add(note);
+            SoftPanel noteCard = MakeInfoCard(
+                page,
+                154,
+                y + 52,
+                774,
+                68,
+                "成员昵称与图片",
+                "默认使用原始成员昵称，群名匿名化默认关闭。\r\n只有配置中 selected_images 明确列出的图片会进入公开报告。"
+            );
+            noteCard.SendToBack();
         }
 
         private void BuildQqntPage(Panel page)
         {
-            int y = 14;
+            int y = 8;
             txtQq = AddTextRow(page, "当前 QQ 号", ref y, "仅填数字");
             txtQqDb = AddPathRow(page, "nt_db 目录", ref y, true, null);
+
+            SoftPanel guide = new SoftPanel();
+            guide.Location = new Point(154, y);
+            guide.Size = new Size(774, 66);
+            guide.CornerRadius = 12;
+            guide.FillColor = GuideFill;
+            guide.BackColor = GuideFill;
+            guide.BorderColor = GuideBorder;
+            page.Controls.Add(guide);
+
+            Label guideTitle = new Label();
+            guideTitle.Text = "nt_db 在哪里找";
+            guideTitle.ForeColor = AccentDark;
+            guideTitle.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold);
+            guideTitle.AutoSize = true;
+            guideTitle.Location = new Point(14, 8);
+            guide.Controls.Add(guideTitle);
+
+            Label guideStep = new Label();
+            guideStep.Text = "电脑 QQ：左下角菜单 → 设置 → 存储管理 → “聊天消息默认保存到”";
+            guideStep.ForeColor = Ink;
+            guideStep.Font = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Bold);
+            guideStep.AutoSize = true;
+            guideStep.Location = new Point(14, 27);
+            guide.Controls.Add(guideStep);
+
+            Label guidePath = new Label();
+            guidePath.Text = "进入 <该目录>\\<你的 QQ 号>\\nt_qq\\nt_db；选 nt_db 文件夹，不要选 .db 文件或旧备份";
+            guidePath.ForeColor = Muted;
+            guidePath.Font = new Font("Microsoft YaHei UI", 8.2F);
+            guidePath.AutoSize = true;
+            guidePath.Location = new Point(14, 44);
+            guide.Controls.Add(guidePath);
+            y += 74;
+
             txtQqGroup = AddTextRow(page, "目标群号", ref y, "直接生成报告时必填");
             txtQqOutput = AddPathRow(page, "报告输出目录", ref y, true, null);
             txtQqExportDir = AddPathRow(page, "私有导出目录", ref y, true, null);
             txtPython = AddPathRow(page, "Python 路径", ref y, false, "python.exe|python.exe|所有文件|*.*");
 
+            y += 6;
             chkQqAnonymous = MakeCheck("群名匿名化", 158, y, false);
             chkQqPdf = MakeCheck("生成 PDF", 286, y, true);
             chkQqInitConfig = MakeCheck("生成配置骨架", 400, y, false);
             chkQqInstallDeps = MakeCheck("缺少依赖时自动安装", 535, y, false);
-            chkQqOpenReport = MakeCheck("完成后打开", 690, y, true);
+            chkQqOpenReport = MakeCheck("完成后打开", 695, y, true);
             page.Controls.AddRange(new Control[] {
                 chkQqAnonymous, chkQqPdf, chkQqInitConfig, chkQqInstallDeps, chkQqOpenReport
             });
 
-            y += 35;
+            y += 28;
             chkQqResume = MakeCheck("续跑上次中断任务", 158, y, false);
             chkQqNoMedia = MakeCheck("不导出媒体", 340, y, false);
             chkQqKeepTemp = MakeCheck("保留解密临时目录（仅排查）", 468, y, false);
@@ -282,16 +579,16 @@ namespace GroupReportGui
             page.Controls.Add(chkQqNoMedia);
             page.Controls.Add(chkQqKeepTemp);
 
-            y += 42;
-            btnGenerateQq = MakePrimaryButton("提取并生成报告", 158, y, 150);
+            y += 36;
+            btnGenerateQq = MakePrimaryButton("提取并生成报告", 154, y, 160);
             btnGenerateQq.Click += delegate { RunQqntReport(false); };
-            btnExportOnly = MakeSecondaryButton("只导出 JSON / 媒体", 318, y, 140);
+            btnExportOnly = MakeSecondaryButton("只导出 JSON / 媒体", 324, y, 150);
             btnExportOnly.Click += delegate { RunQqntReport(true); };
-            btnQqDoctor = MakeSecondaryButton("检查环境", 468, y, 95);
+            btnQqDoctor = MakeSecondaryButton("检查环境", 484, y, 100);
             btnQqDoctor.Click += delegate { RunDoctor(); };
-            btnFindDb = MakeSecondaryButton("查找 nt_db", 573, y, 105);
+            btnFindDb = MakeSecondaryButton("查找 nt_db", 594, y, 125);
             btnFindDb.Click += delegate { LocateNtDb(); };
-            btnInstallPython = MakeSecondaryButton("辅助安装 Python", 688, y, 145);
+            btnInstallPython = MakeSecondaryButton("辅助安装 Python", 729, y, 170);
             btnInstallPython.Click += delegate { ConfirmInstallPython(); };
             page.Controls.Add(btnGenerateQq);
             page.Controls.Add(btnExportOnly);
@@ -300,22 +597,31 @@ namespace GroupReportGui
             page.Controls.Add(btnInstallPython);
 
             Label privacy = new Label();
-            privacy.Text = "原始 JSON、图片和语音只写入私有导出目录，不会自动复制到 report/。\r\n续跑失败任务时请保持私有导出目录不变。保留临时目录后必须人工清理。";
+            privacy.Text = "原始 JSON、图片和语音只进入私有导出目录，不会自动复制到 report/。\r\n续跑时请保留私有目录；使用“保留临时目录”后务必人工清理。";
             privacy.ForeColor = Muted;
             privacy.AutoSize = true;
-            privacy.Location = new Point(158, y + 54);
+            privacy.Location = new Point(158, y + 43);
             page.Controls.Add(privacy);
         }
 
         private void BuildEnvironmentPage(Panel page)
         {
+            SoftPanel card = new SoftPanel();
+            card.Location = new Point(24, 16);
+            card.Size = new Size(912, 392);
+            card.CornerRadius = 18;
+            card.FillColor = White;
+            card.BackColor = White;
+            card.BorderColor = BorderSoft;
+            page.Controls.Add(card);
+
             Label title = new Label();
             title.Text = "运行前检查";
             title.Font = new Font("Microsoft YaHei UI", 13F, FontStyle.Bold);
-            title.ForeColor = Ink;
+            title.ForeColor = AccentDark;
             title.AutoSize = true;
-            title.Location = new Point(28, 22);
-            page.Controls.Add(title);
+            title.Location = new Point(22, 18);
+            card.Controls.Add(title);
 
             Label text = new Label();
             text.Text =
@@ -334,37 +640,37 @@ namespace GroupReportGui
             text.ForeColor = Color.FromArgb(68, 66, 88);
             text.Font = new Font("Microsoft YaHei UI", 9.5F);
             text.AutoSize = true;
-            text.Location = new Point(30, 62);
-            page.Controls.Add(text);
+            text.Location = new Point(24, 56);
+            card.Controls.Add(text);
 
-            btnNodeCheck = MakeSecondaryButton("检查 Node.js", 30, 330, 135);
+            btnNodeCheck = MakeSecondaryButton("检查 Node.js", 22, 328, 135);
             btnNodeCheck.Click += delegate { CheckNodeAndLog(); };
-            page.Controls.Add(btnNodeCheck);
+            card.Controls.Add(btnNodeCheck);
 
-            btnInstallDeps = MakeSecondaryButton("安装导出依赖", 180, 330, 150);
+            btnInstallDeps = MakeSecondaryButton("安装导出依赖", 170, 328, 150);
             btnInstallDeps.Click += delegate { RunInstallDependencies(); };
-            page.Controls.Add(btnInstallDeps);
+            card.Controls.Add(btnInstallDeps);
 
-            Button manual = MakeSecondaryButton("打开使用说明", 345, 330, 135);
+            Button manual = MakeSecondaryButton("打开使用说明", 334, 328, 140);
             manual.Click += delegate { OpenFile(Path.Combine(appDir, "README.md")); };
-            page.Controls.Add(manual);
+            card.Controls.Add(manual);
 
-            btnPythonDownload = MakeSecondaryButton("打开 Python 下载", 495, 330, 160);
+            btnPythonDownload = MakeSecondaryButton("打开 Python 下载", 488, 328, 165);
             btnPythonDownload.Click += delegate { OpenFileOrUrl("https://www.python.org/downloads/windows/"); };
-            page.Controls.Add(btnPythonDownload);
+            card.Controls.Add(btnPythonDownload);
         }
 
         private Panel BuildFooter()
         {
             Panel footer = new Panel();
             footer.Dock = DockStyle.Bottom;
-            footer.Height = 202;
+            footer.Height = 188;
             footer.BackColor = White;
             footer.Padding = new Padding(16);
 
             lblStatus = new Label();
             lblStatus.Text = "就绪";
-            lblStatus.ForeColor = Ink;
+            lblStatus.ForeColor = AccentDark;
             lblStatus.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold);
             lblStatus.AutoSize = true;
             lblStatus.Location = new Point(18, 14);
@@ -390,18 +696,18 @@ namespace GroupReportGui
             footer.Controls.Add(btnOpenOutput);
 
             Label logLabel = MakeLabel("运行日志", 18, 45, 90);
-            logLabel.ForeColor = Muted;
+            logLabel.ForeColor = AccentDark;
             footer.Controls.Add(logLabel);
 
             txtLog = new TextBox();
             txtLog.Multiline = true;
             txtLog.ReadOnly = true;
             txtLog.ScrollBars = ScrollBars.Vertical;
-            txtLog.BackColor = Color.FromArgb(248, 245, 237);
+            txtLog.BackColor = Color.FromArgb(248, 247, 251);
             txtLog.ForeColor = Color.FromArgb(41, 39, 58);
             txtLog.Font = new Font("Consolas", 9F);
-            txtLog.Location = new Point(18, 70);
-            txtLog.Size = new Size(864, 116);
+            txtLog.Location = new Point(18, 68);
+            txtLog.Size = new Size(904, 104);
             txtLog.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
             footer.Controls.Add(txtLog);
 
@@ -416,11 +722,11 @@ namespace GroupReportGui
 
         private TextBox AddPathRow(Panel page, string labelText, ref int y, bool directory, string fileFilter)
         {
-            page.Controls.Add(MakeLabel(labelText, 28, y + 5, 125));
-            TextBox box = MakeTextBox(158, y, 615);
-            page.Controls.Add(box);
+            page.Controls.Add(MakeLabel(labelText, 30, y + 4, 115));
+            TextBox box = MakeTextBox(0, 0, 660);
+            WrapModernInput(page, box, 154, y - 2, 680);
 
-            Button browse = MakeSecondaryButton("浏览…", 786, y - 1, 70);
+            Button browse = MakeSecondaryButton("浏览…", 846, y - 2, 82);
             browse.Click += delegate
             {
                 string selected = directory
@@ -429,18 +735,80 @@ namespace GroupReportGui
                 if (!String.IsNullOrEmpty(selected)) box.Text = selected;
             };
             page.Controls.Add(browse);
-            y += 40;
+            y += 34;
             return box;
         }
 
         private TextBox AddTextRow(Panel page, string labelText, ref int y, string hint)
         {
-            page.Controls.Add(MakeLabel(labelText, 28, y + 5, 125));
-            TextBox box = MakeTextBox(158, y, 360);
-            page.Controls.Add(box);
-            page.Controls.Add(MakeHint(hint, 530, y + 5));
-            y += 40;
+            page.Controls.Add(MakeLabel(labelText, 30, y + 4, 115));
+            TextBox box = MakeTextBox(0, 0, 410);
+            WrapModernInput(page, box, 154, y - 2, 430);
+            page.Controls.Add(MakeHint(hint, 600, y + 4));
+            y += 34;
             return box;
+        }
+
+        private void WrapModernInput(
+            Panel parent,
+            TextBox box,
+            int x,
+            int y,
+            int width
+        )
+        {
+            SoftPanel shell = new SoftPanel();
+            shell.Location = new Point(x, y);
+            shell.Size = new Size(width, 32);
+            shell.CornerRadius = 9;
+            shell.FillColor = White;
+            shell.BackColor = White;
+            shell.BorderColor = BorderSoft;
+            box.BorderStyle = BorderStyle.None;
+            box.BackColor = White;
+            box.ForeColor = Ink;
+            box.Font = new Font("Microsoft YaHei UI", 9.5F);
+            box.Location = new Point(11, 5);
+            box.Size = new Size(width - 22, 23);
+            shell.Controls.Add(box);
+            parent.Controls.Add(shell);
+        }
+
+        private SoftPanel MakeInfoCard(
+            Panel parent,
+            int x,
+            int y,
+            int width,
+            int height,
+            string title,
+            string body
+        )
+        {
+            SoftPanel card = new SoftPanel();
+            card.Location = new Point(x, y);
+            card.Size = new Size(width, height);
+            card.CornerRadius = 12;
+            card.FillColor = GuideFill;
+            card.BackColor = GuideFill;
+            card.BorderColor = GuideBorder;
+            parent.Controls.Add(card);
+
+            Label heading = new Label();
+            heading.Text = title;
+            heading.ForeColor = AccentDark;
+            heading.Font = new Font("Microsoft YaHei UI", 8.8F, FontStyle.Bold);
+            heading.AutoSize = true;
+            heading.Location = new Point(14, 8);
+            card.Controls.Add(heading);
+
+            Label text = new Label();
+            text.Text = body;
+            text.ForeColor = Muted;
+            text.Font = new Font("Microsoft YaHei UI", 8.3F);
+            text.AutoSize = true;
+            text.Location = new Point(14, 27);
+            card.Controls.Add(text);
+            return card;
         }
 
         private Label MakeLabel(string text, int x, int y, int width)
@@ -470,8 +838,8 @@ namespace GroupReportGui
             TextBox box = new TextBox();
             box.Location = new Point(x, y);
             box.Size = new Size(width, 28);
-            box.BorderStyle = BorderStyle.FixedSingle;
-            box.BackColor = Color.White;
+            box.BorderStyle = BorderStyle.None;
+            box.BackColor = White;
             box.ForeColor = Ink;
             return box;
         }
@@ -490,25 +858,31 @@ namespace GroupReportGui
 
         private Button MakePrimaryButton(string text, int x, int y, int width)
         {
-            Button button = MakeSecondaryButton(text, x, y, width);
-            button.BackColor = Lime;
-            button.ForeColor = Ink;
+            SoftButton button = new SoftButton();
+            button.Text = text;
+            button.Location = new Point(x, y);
+            button.Size = new Size(width, 34);
+            button.FillColor = Lime;
+            button.HoverColor = AccentDark;
+            button.BorderColor = Lime;
+            button.TextColor = White;
+            button.CornerRadius = 10;
             button.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold);
             return button;
         }
 
         private Button MakeSecondaryButton(string text, int x, int y, int width)
         {
-            Button button = new Button();
+            SoftButton button = new SoftButton();
             button.Text = text;
             button.Location = new Point(x, y);
-            button.Size = new Size(width, 32);
-            button.FlatStyle = FlatStyle.Flat;
-            button.FlatAppearance.BorderColor = Ink;
-            button.FlatAppearance.BorderSize = 1;
-            button.BackColor = White;
-            button.ForeColor = Ink;
-            button.Cursor = Cursors.Hand;
+            button.Size = new Size(width, 34);
+            button.FillColor = White;
+            button.HoverColor = AccentSoft;
+            button.BorderColor = BorderSoft;
+            button.TextColor = Ink;
+            button.CornerRadius = 10;
+            button.Font = UiFont;
             return button;
         }
 

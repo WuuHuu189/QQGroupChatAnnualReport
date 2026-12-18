@@ -138,7 +138,7 @@ git push -u origin main
 建议使用：
 
 ```text
-v1.2.0 - Windows GUI 与 QQNT 辅助安装
+v1.3.0 - 柔和现代 GUI 与 nt_db 引导
 ```
 
 Release 说明中写清：
