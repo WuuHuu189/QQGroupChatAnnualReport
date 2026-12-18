@@ -8,6 +8,11 @@
 - Added a prominent `nt_db` location guide on the QQNT page with the full QQ settings path and directory format.
 - Updated the default QQNT layout so the database instructions, helper actions and privacy notes are easier to scan.
 
+### Fixed
+
+- Windows Python discovery now prefers the interpreter already selected in PATH before the system `py` launcher, avoiding mismatches with environment-installed dependencies.
+- The Windows GitHub Actions workflow now explicitly checks the `actions/setup-python` interpreter.
+
 ## 1.2.0 - 2026-12-19
 
 ### Added
