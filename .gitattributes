@@ -1,0 +1,27 @@
+* text=auto
+
+*.js text eol=lf
+*.json text eol=lf
+*.md text eol=lf
+*.yml text eol=lf
+*.yaml text eol=lf
+*.py text eol=lf
+*.css text eol=lf
+*.html text eol=lf
+
+*.ps1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+*.exe binary
+*.ico binary
+*.zip binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.pdf binary
+
+# Preserve upstream/license files byte-for-byte in whitespace checks.
+runtime/NODE_LICENSE.txt -whitespace
+vendor/qqnt-exporter/** -whitespace

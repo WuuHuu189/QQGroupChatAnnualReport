@@ -1,0 +1,66 @@
+name: 故障报告
+description: 报告启动、QQNT 导出、媒体关联或报告生成问题
+title: "[Bug] "
+labels:
+  - bug
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请不要上传真实聊天记录、图片、语音、QQ 号、数据库、`members_internal.json` 或私有导出目录。
+        提交前请先阅读 `docs/TROUBLESHOOTING.md`，并遮挡日志和截图中的个人信息。
+  - type: dropdown
+    id: mode
+    attributes:
+      label: 使用模式
+      options:
+        - 从聊天 JSON 生成
+        - QQNT 一键提取
+        - QQNT 只导出
+        - 环境检查或辅助安装
+        - PDF 打印
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows 版本
+      placeholder: Windows 11 24H2 x64
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 程序版本
+      placeholder: GUI 1.2.0 / Release ZIP 文件名
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 请使用示例群号、示例路径和虚构昵称描述。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期结果
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际结果与脱敏日志
+      description: 只保留错误文字，不要包含私人聊天原文、真实路径或账号。
+    validations:
+      required: true
+  - type: textarea
+    id: checks
+    attributes:
+      label: 已做检查
+      value: |
+        - [ ] 已运行“检查环境”或 `--qqnt-doctor`
+        - [ ] 已确认 `nt_db` 是当前 QQ 正在使用的文件夹
+        - [ ] 已确认没有把单个 .db 或旧备份当成 nt_db
+        - [ ] 已确认完整保留 runtime、lib、templates、vendor

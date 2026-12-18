@@ -1,0 +1,35 @@
+{
+  "_comment": "空值表示使用自动识别。请复制成自己的 config.json 后再改，不要把自己的配置提交到公共仓库。",
+  "group_name": "",
+  "theme_sentence": "",
+  "coverage_end": "",
+  "field_map": {
+    "time": "",
+    "sender_id": "",
+    "sender_name": "",
+    "content": ""
+  },
+  "public_display_names": {},
+  "anonymous_members": false,
+  "human_internal_ids": [],
+  "bot_internal_ids": [],
+  "bot_name_patterns": [
+    "bot",
+    "机器人",
+    "助手",
+    "管家"
+  ],
+  "profile_min_messages": 10,
+  "max_profiles": 12,
+  "blocked_phrases": [],
+  "topics": {},
+  "bot_roles": {},
+  "member_profiles": {},
+  "selected_images": [],
+  "moments": [],
+  "annual_keywords": [],
+  "summary_headline": "",
+  "summary_text": "",
+  "summary_privacy": "",
+  "forbidden_tokens": []
+}

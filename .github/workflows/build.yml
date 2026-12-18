@@ -1,0 +1,61 @@
+name: Build Windows release
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-package:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check JavaScript syntax
+        run: npm.cmd run check
+
+      - name: Install QQNT exporter dependencies
+        run: python -m pip install -r vendor/qqnt-exporter/requirements.txt
+
+      - name: Check QQNT exporter environment
+        run: node run.js --qqnt-doctor
+
+      - name: Build Windows GUI
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\gui\build-gui.ps1
+
+      - name: Build release zip
+        shell: powershell
+        run: |
+          $stageRoot = Join-Path $PWD "dist\group_report_template"
+          New-Item -ItemType Directory -Force -Path $stageRoot | Out-Null
+          $exclude = @(".git", ".github", "dist", "group_report_template.zip")
+          Get-ChildItem -Force | Where-Object { $exclude -notcontains $_.Name } | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination $stageRoot -Recurse -Force
+          }
+          Compress-Archive -LiteralPath $stageRoot `
+            -DestinationPath "dist\group_report_template.zip" `
+            -CompressionLevel Optimal -Force
+          Get-FileHash -Algorithm SHA256 "dist\group_report_template.zip"
+
+      - name: Upload Windows release
+        uses: actions/upload-artifact@v4
+        with:
+          name: group-report-windows
+          path: dist/group_report_template.zip
+          if-no-files-found: error

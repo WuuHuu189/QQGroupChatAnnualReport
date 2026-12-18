@@ -1,0 +1,29 @@
+# Changelog
+
+## 1.2.0 - 2026-12-19
+
+### Added
+
+- Native Windows WinForms GUI for JSON and QQNT report generation.
+- Bundled Node.js v22.13.1 Windows x64 runtime with official license and hash provenance.
+- Bundled QQNT_CHLExport snapshot and attribution for local QQNT extraction.
+- `--qqnt` one-command extraction and report pipeline.
+- QQNT resume, export-only, no-media, environment doctor and dependency installation options.
+- GUI “辅助安装 Python” using winget, plus manual Python download guidance.
+- GUI “查找 nt_db” with standard locations, exact QQ filtering and candidate selection.
+- Detailed troubleshooting, GitHub release checklist, issue template and Windows CI workflow.
+- Member anonymity is opt-in; reports use original group names and member nicknames by default.
+
+### Fixed
+
+- PDF page layout now uses three member cards per row in print mode.
+- QQNT and generic analyzer handle empty months, bot-only data, custom fields and timezone-aware timestamps.
+- GUI build can stage an update when the previous GUI process is still running.
+- Python child processes force UTF-8 output to preserve Chinese logs in the GUI.
+
+### Known constraints
+
+- QQNT extraction is Windows-only and requires Python 3.11+.
+- QQNT compatibility depends on the QQ version and the bundled exporter.
+- No local ASR is included for SILK voice messages.
+- Reports use original nicknames by default and must be reviewed before public sharing.
