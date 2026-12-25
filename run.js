@@ -393,6 +393,24 @@ function isPdfFile(filePath) {
   }
 }
 
+function removeBestEffort(targetPath, recursive) {
+  if (!targetPath) return;
+  const waitBuffer = new Int32Array(new SharedArrayBuffer(4));
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    try {
+      fs.rmSync(targetPath, {
+        recursive,
+        force: true,
+        maxRetries: 5,
+        retryDelay: 200,
+      });
+      return;
+    } catch {
+      if (attempt < 7) Atomics.wait(waitBuffer, 0, 0, 300);
+    }
+  }
+}
+
 function createPdf(options) {
   const browser = findBrowser(options.browser);
   if (!browser) {
@@ -425,8 +443,8 @@ function createPdf(options) {
 
   try {
     for (const headlessMode of headlessModes) {
-      fs.rmSync(profileDir, { recursive: true, force: true });
-      fs.rmSync(tempPdf, { force: true });
+      removeBestEffort(profileDir, true);
+      removeBestEffort(tempPdf, false);
       const result = spawnSync(
         browser,
         [
@@ -435,6 +453,13 @@ function createPdf(options) {
           "--hide-scrollbars",
           "--no-sandbox",
           "--disable-extensions",
+          "--disable-background-mode",
+          "--disable-background-networking",
+          "--disable-component-update",
+          "--disable-crash-reporter",
+          "--disable-breakpad",
+          "--no-first-run",
+          "--no-default-browser-check",
           "--allow-file-access-from-files",
           `--user-data-dir=${profileDir}`,
           "--run-all-compositor-stages-before-draw",
@@ -484,7 +509,8 @@ function createPdf(options) {
     }
   } finally {
     if (isInside(temp.root, temp.workspace)) {
-      fs.rmSync(temp.workspace, { recursive: true, force: true });
+      removeBestEffort(tempPdf, false);
+      removeBestEffort(temp.workspace, true);
     }
   }
   return pdfPath;

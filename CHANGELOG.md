@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.4.2 - 2026-12-25
+
+### Fixed
+
+- Prevented Windows `EBUSY` errors while removing Edge's temporary profile after PDF creation from being reported as report-generation failure.
+- Temporary PDF workspace cleanup is now retried with bounded delays and remains best-effort, so a PDF that was copied successfully is never turned into a failed task.
+- Added Chromium flags that disable background mode, crash reporters, component updates and first-run tasks, reducing lingering Edge child processes.
+
 ## 1.4.1 - 2026-12-25
 
 ### Fixed

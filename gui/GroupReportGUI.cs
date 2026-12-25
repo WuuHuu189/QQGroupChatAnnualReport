@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("群聊年度报告生成器")]
 [assembly: AssemblyDescription("从聊天 JSON 或本机 QQNT 数据库生成群聊年度报告")]
 [assembly: AssemblyProduct("群聊年度报告生成器")]
-[assembly: AssemblyVersion("1.4.1.0")]
-[assembly: AssemblyFileVersion("1.4.1.0")]
+[assembly: AssemblyVersion("1.4.2.0")]
+[assembly: AssemblyFileVersion("1.4.2.0")]
 
 namespace GroupReportGui
 {
