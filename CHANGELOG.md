@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.4.0 - 2026-12-25
+
+### Added
+
+- QQNT one-click private-chat extraction for the current account and one target QQ.
+- Dedicated neutral private-chat annual report template with message direction, time, sessions, response intervals, content types, text lengths, media, tokens, repeated phrases, dialogues and monthly timelines.
+- Private report validation for direction totals, monthly totals, dialogue provenance, target-QQ privacy and PDF output.
+- New GUI “私聊 · QQNT 提取” tab and updated group/private tab titles.
+
+### Changed
+
+- GUI tab names now distinguish group QQNT, private QQNT, group JSON and environment guidance.
+- Private reports use neutral labels “本机账号 / 对方账号” and make no assumptions about the account relationship.
+
 ## 1.3.0 - 2026-12-19
 
 ### Changed

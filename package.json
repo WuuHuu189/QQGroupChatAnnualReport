@@ -1,13 +1,13 @@
 {
   "name": "universal-group-chat-annual-report",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "private": true,
   "description": "从 JSON 或本机 QQNT 数据库离线生成匿名、可配置的群聊年度报告 HTML/PDF",
   "bin": {
     "group-report": "run.js"
   },
   "scripts": {
-    "check": "node --check run.js && node --check lib/analyze.js && node --check lib/config.js && node --check lib/qqnt.js && node --check lib/render-report.js && node --check lib/validate.js && node --check templates/assets/app.js",
+    "check": "node --check run.js && node --check lib/analyze.js && node --check lib/analyze-private.js && node --check lib/config.js && node --check lib/qqnt.js && node --check lib/render-report.js && node --check lib/render-private-report.js && node --check lib/validate.js && node --check lib/validate-private.js && node --check templates/assets/app.js && node --check templates/private/app.js",
     "build-gui": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File gui/build-gui.ps1"
   },
   "engines": {

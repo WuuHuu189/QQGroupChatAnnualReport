@@ -79,6 +79,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\gui\build-gui.ps1
 16. 输出目录被占用、只读目录、磁盘空间不足。
 17. Defender 拦截 `qq_dump_db.exe`。
 18. JSON 模式全程不安装 Python 也能完成。
+19. 私聊 QQNT 导出指定目标 QQ、目标不存在、记录包含“发”“收”“未知”和媒体内容。
+20. 私聊 HTML/PDF 中检查本机账号与对方账号标签、发送方向合计、对话原文和 `--target-qq` 不泄漏。
 
 ## 构建发行 ZIP
 
@@ -138,7 +140,7 @@ git push -u origin main
 建议使用：
 
 ```text
-v1.3.0 - 柔和现代 GUI 与 nt_db 引导
+v1.4.0 - 群聊与私聊年度报告
 ```
 
 Release 说明中写清：

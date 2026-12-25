@@ -11,6 +11,10 @@
   },
   "public_display_names": {},
   "anonymous_members": false,
+  "private_labels": {
+    "self": "本机账号",
+    "other": "对方账号"
+  },
   "human_internal_ids": [],
   "bot_internal_ids": [],
   "bot_name_patterns": [

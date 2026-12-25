@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("群聊年度报告生成器")]
 [assembly: AssemblyDescription("从聊天 JSON 或本机 QQNT 数据库生成群聊年度报告")]
 [assembly: AssemblyProduct("群聊年度报告生成器")]
-[assembly: AssemblyVersion("1.3.0.0")]
-[assembly: AssemblyFileVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.4.0.0")]
+[assembly: AssemblyFileVersion("1.4.0.0")]
 
 namespace GroupReportGui
 {
@@ -282,9 +282,24 @@ namespace GroupReportGui
         private CheckBox chkQqKeepTemp;
         private CheckBox chkQqOpenReport;
 
+        private TextBox txtPrivateQq;
+        private TextBox txtPrivateDb;
+        private TextBox txtPrivateTarget;
+        private TextBox txtPrivateOutput;
+        private TextBox txtPrivateExportDir;
+        private TextBox txtPrivatePython;
+        private CheckBox chkPrivatePdf;
+        private CheckBox chkPrivateInstallDeps;
+        private CheckBox chkPrivateResume;
+        private CheckBox chkPrivateNoMedia;
+        private CheckBox chkPrivateKeepTemp;
+        private CheckBox chkPrivateOpenReport;
+
         private Button btnGenerateJson;
         private Button btnGenerateQq;
+        private Button btnGeneratePrivate;
         private Button btnExportOnly;
+        private Button btnExportPrivate;
         private Button btnQqDoctor;
         private Button btnInstallDeps;
         private Button btnInstallPython;
@@ -308,7 +323,7 @@ namespace GroupReportGui
             appDir = AppDomain.CurrentDomain.BaseDirectory;
             runJs = Path.Combine(appDir, "run.js");
 
-            Text = "群聊年度报告生成器";
+            Text = "群聊与私聊年度报告生成器";
             ClientSize = new Size(980, 780);
             MinimumSize = new Size(960, 760);
             FormBorderStyle = FormBorderStyle.FixedSingle;
@@ -331,8 +346,9 @@ namespace GroupReportGui
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--tab=qqnt") tabs.SelectedIndex = 0;
-                if (args[i] == "--tab=json") tabs.SelectedIndex = 1;
-                if (args[i] == "--tab=env") tabs.SelectedIndex = 2;
+                if (args[i] == "--tab=private") tabs.SelectedIndex = 1;
+                if (args[i] == "--tab=json") tabs.SelectedIndex = 2;
+                if (args[i] == "--tab=env") tabs.SelectedIndex = 3;
             }
 
             Controls.Add(tabs);
@@ -351,7 +367,11 @@ namespace GroupReportGui
                 {
                     txtQqOutput.Text = Path.Combine(desktop, "群聊年度报告-QQNT");
                 }
-                AppendLog("就绪。JSON 模式可直接生成；QQNT 模式需要 Windows、已登录 QQ 和 Python 3.11+。");
+                if (txtPrivateOutput != null && String.IsNullOrEmpty(txtPrivateOutput.Text))
+                {
+                    txtPrivateOutput.Text = Path.Combine(desktop, "私聊年度报告");
+                }
+                AppendLog("就绪。群聊 JSON 可直接生成；群聊/私聊 QQNT 提取需要 Windows、已登录 QQ 和 Python 3.11+。");
                 SetBusy(false);
             };
         }
@@ -366,7 +386,7 @@ namespace GroupReportGui
             header.Height = 76;
 
             Label title = new Label();
-            title.Text = "群聊年度报告";
+            title.Text = "聊天年度报告";
             title.ForeColor = White;
             title.BackColor = Color.Transparent;
             title.Font = new Font("Microsoft YaHei UI", 20F, FontStyle.Bold);
@@ -375,7 +395,7 @@ namespace GroupReportGui
             header.Controls.Add(title);
 
             Label sub = new Label();
-            sub.Text = "从 JSON 或本机 QQNT 数据库，生成本地年度纪念册";
+            sub.Text = "群聊与私聊 · 本地 JSON / QQNT 提取";
             sub.ForeColor = Color.FromArgb(215, 217, 234);
             sub.BackColor = Color.Transparent;
             sub.Font = new Font("Microsoft YaHei UI", 9.5F);
@@ -408,19 +428,24 @@ namespace GroupReportGui
             tabs.Padding = new Point(20, 6);
             tabs.DrawItem += DrawTabHeader;
 
-            TabPage jsonPage = new TabPage("从聊天 JSON 生成");
+            TabPage jsonPage = new TabPage("群聊 · JSON 生成");
             jsonPage.BackColor = Paper;
             BuildJsonPage(jsonPage);
 
-            TabPage qqPage = new TabPage("QQNT 一键提取");
+            TabPage qqPage = new TabPage("群聊 · QQNT 提取");
             qqPage.BackColor = Paper;
             BuildQqntPage(qqPage);
+
+            TabPage privatePage = new TabPage("私聊 · QQNT 提取");
+            privatePage.BackColor = Paper;
+            BuildPrivatePage(privatePage);
 
             TabPage envPage = new TabPage("环境与说明");
             envPage.BackColor = Paper;
             BuildEnvironmentPage(envPage);
 
             tabs.TabPages.Add(qqPage);
+            tabs.TabPages.Add(privatePage);
             tabs.TabPages.Add(jsonPage);
             tabs.TabPages.Add(envPage);
             return tabs;
@@ -604,11 +629,97 @@ namespace GroupReportGui
             page.Controls.Add(privacy);
         }
 
+        private void BuildPrivatePage(Panel page)
+        {
+            int y = 8;
+            txtPrivateQq = AddTextRow(page, "本机 QQ 号", ref y, "当前登录的 QQ");
+            txtPrivateDb = AddPathRow(page, "nt_db 目录", ref y, true, null);
+
+            SoftPanel guide = new SoftPanel();
+            guide.Location = new Point(154, y);
+            guide.Size = new Size(774, 66);
+            guide.CornerRadius = 12;
+            guide.FillColor = GuideFill;
+            guide.BackColor = GuideFill;
+            guide.BorderColor = GuideBorder;
+            page.Controls.Add(guide);
+
+            Label guideTitle = new Label();
+            guideTitle.Text = "nt_db 在哪里找";
+            guideTitle.ForeColor = AccentDark;
+            guideTitle.Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Bold);
+            guideTitle.AutoSize = true;
+            guideTitle.Location = new Point(14, 8);
+            guide.Controls.Add(guideTitle);
+
+            Label guideStep = new Label();
+            guideStep.Text = "电脑 QQ：左下角菜单 → 设置 → 存储管理 → “聊天消息默认保存到”";
+            guideStep.ForeColor = Ink;
+            guideStep.Font = new Font("Microsoft YaHei UI", 8.5F, FontStyle.Bold);
+            guideStep.AutoSize = true;
+            guideStep.Location = new Point(14, 27);
+            guide.Controls.Add(guideStep);
+
+            Label guidePath = new Label();
+            guidePath.Text = "进入 <该目录>\\<本机 QQ 号>\\nt_qq\\nt_db；选 nt_db 文件夹，不要选 .db 文件";
+            guidePath.ForeColor = Muted;
+            guidePath.Font = new Font("Microsoft YaHei UI", 8.2F);
+            guidePath.AutoSize = true;
+            guidePath.Location = new Point(14, 44);
+            guide.Controls.Add(guidePath);
+            y += 74;
+
+            txtPrivateTarget = AddTextRow(page, "目标 QQ 号", ref y, "要提取的对方 QQ");
+            txtPrivateOutput = AddPathRow(page, "报告输出目录", ref y, true, null);
+            txtPrivateExportDir = AddPathRow(page, "私有导出目录", ref y, true, null);
+            txtPrivatePython = AddPathRow(page, "Python 路径", ref y, false, "python.exe|python.exe|所有文件|*.*");
+
+            y += 6;
+            chkPrivatePdf = MakeCheck("生成 PDF", 158, y, true);
+            chkPrivateInstallDeps = MakeCheck("缺少依赖时自动安装", 276, y, false);
+            chkPrivateOpenReport = MakeCheck("完成后打开", 440, y, true);
+            page.Controls.Add(chkPrivatePdf);
+            page.Controls.Add(chkPrivateInstallDeps);
+            page.Controls.Add(chkPrivateOpenReport);
+
+            y += 28;
+            chkPrivateResume = MakeCheck("续跑上次中断任务", 158, y, false);
+            chkPrivateNoMedia = MakeCheck("不导出媒体", 340, y, false);
+            chkPrivateKeepTemp = MakeCheck("保留解密临时目录（仅排查）", 468, y, false);
+            page.Controls.Add(chkPrivateResume);
+            page.Controls.Add(chkPrivateNoMedia);
+            page.Controls.Add(chkPrivateKeepTemp);
+
+            y += 36;
+            btnGeneratePrivate = MakePrimaryButton("提取并生成私聊报告", 154, y, 180);
+            btnGeneratePrivate.Click += delegate { RunPrivateReport(false); };
+            btnExportPrivate = MakeSecondaryButton("只导出 JSON / 媒体", 344, y, 150);
+            btnExportPrivate.Click += delegate { RunPrivateReport(true); };
+            Button doctor = MakeSecondaryButton("检查环境", 504, y, 100);
+            doctor.Click += delegate { RunDoctor(txtPrivatePython); };
+            Button findDb = MakeSecondaryButton("查找 nt_db", 614, y, 125);
+            findDb.Click += delegate { LocateNtDb(txtPrivateQq, txtPrivateDb); };
+            Button installPython = MakeSecondaryButton("辅助安装 Python", 749, y, 150);
+            installPython.Click += delegate { ConfirmInstallPython(txtPrivatePython); };
+            page.Controls.Add(btnGeneratePrivate);
+            page.Controls.Add(btnExportPrivate);
+            page.Controls.Add(doctor);
+            page.Controls.Add(findDb);
+            page.Controls.Add(installPython);
+
+            Label privacy = new Label();
+            privacy.Text = "目标 QQ 与原始私聊只留在本机和私有导出目录，公开报告使用“本机账号 / 对方账号”。\r\n续跑时保留私有目录；使用“保留临时目录”后务必人工清理。";
+            privacy.ForeColor = Muted;
+            privacy.AutoSize = true;
+            privacy.Location = new Point(158, y + 43);
+            page.Controls.Add(privacy);
+        }
+
         private void BuildEnvironmentPage(Panel page)
         {
             SoftPanel card = new SoftPanel();
             card.Location = new Point(24, 16);
-            card.Size = new Size(912, 392);
+            card.Size = new Size(912, 430);
             card.CornerRadius = 18;
             card.FillColor = White;
             card.BackColor = White;
@@ -625,12 +736,14 @@ namespace GroupReportGui
 
             Label text = new Label();
             text.Text =
-                "JSON 模式\r\n" +
+                "报告模式\r\n" +
                 "• 标准 Windows 包已附带 runtime\\node.exe；若该文件缺失，则需要 Node.js 18+。\r\n" +
-                "• 推荐先“生成配置骨架”，改好展示名、机器人和名场面后再生成正式版。\r\n\r\n" +
+                "• 群聊支持 QQNT 提取和 JSON 输入；私聊支持从 QQNT 提取本机账号与指定目标 QQ 的年度记录。\r\n" +
+                "• 推荐先“生成配置骨架”，按需补主题、成员称呼和精选图片后再生成正式版。\r\n\r\n" +
                 "QQNT 模式\r\n" +
                 "• 只支持 Windows，并且需要当前已登录的 QQ 与 Python 3.11+。\r\n" +
                 "• 没有 Python 时点击“辅助安装 Python”，会尝试用 winget 安装 Python 3.12 和导出依赖。\r\n" +
+                "• 群聊页提取指定群；私聊页填写本机 QQ 和目标 QQ 后提取该私聊的 JSON。\r\n" +
                 "• nt_db 应指向 ...\\nt_qq\\nt_db，不要指向单个 .db 或旧备份；可点击“查找 nt_db”。\r\n" +
                 "• 已有 Python 但缺依赖时，点击“安装导出依赖”；安装依赖只访问包源，不上传聊天。\r\n" +
                 "• 内置导出器有 QQ 版本适配范围；更新 QQ 后若解密失败，可改用 JSON 输入。\r\n\r\n" +
@@ -643,19 +756,19 @@ namespace GroupReportGui
             text.Location = new Point(24, 56);
             card.Controls.Add(text);
 
-            btnNodeCheck = MakeSecondaryButton("检查 Node.js", 22, 328, 135);
+            btnNodeCheck = MakeSecondaryButton("检查 Node.js", 22, 372, 135);
             btnNodeCheck.Click += delegate { CheckNodeAndLog(); };
             card.Controls.Add(btnNodeCheck);
 
-            btnInstallDeps = MakeSecondaryButton("安装导出依赖", 170, 328, 150);
+            btnInstallDeps = MakeSecondaryButton("安装导出依赖", 170, 372, 150);
             btnInstallDeps.Click += delegate { RunInstallDependencies(); };
             card.Controls.Add(btnInstallDeps);
 
-            Button manual = MakeSecondaryButton("打开使用说明", 334, 328, 140);
+            Button manual = MakeSecondaryButton("打开使用说明", 334, 372, 140);
             manual.Click += delegate { OpenFile(Path.Combine(appDir, "README.md")); };
             card.Controls.Add(manual);
 
-            btnPythonDownload = MakeSecondaryButton("打开 Python 下载", 488, 328, 165);
+            btnPythonDownload = MakeSecondaryButton("打开 Python 下载", 488, 372, 165);
             btnPythonDownload.Click += delegate { OpenFileOrUrl("https://www.python.org/downloads/windows/"); };
             card.Controls.Add(btnPythonDownload);
         }
@@ -1010,11 +1123,80 @@ namespace GroupReportGui
             }
         }
 
+        private void RunPrivateReport(bool exportOnly)
+        {
+            string qq = txtPrivateQq.Text.Trim();
+            string db = txtPrivateDb.Text.Trim();
+            string target = txtPrivateTarget.Text.Trim();
+            string output = txtPrivateOutput.Text.Trim();
+            if (String.IsNullOrEmpty(qq))
+            {
+                ShowWarning("请填写当前登录的 QQ 号。");
+                return;
+            }
+            if (!Directory.Exists(db))
+            {
+                ShowWarning("请选择当前 QQ 使用的 nt_qq\\nt_db 目录。");
+                return;
+            }
+            if (String.IsNullOrEmpty(target))
+            {
+                ShowWarning("请填写要提取私聊记录的目标 QQ 号。");
+                return;
+            }
+            if (String.IsNullOrEmpty(output))
+            {
+                ShowWarning("请选择私聊报告输出目录。");
+                return;
+            }
+
+            List<string> args = new List<string>();
+            args.Add("--private");
+            args.Add("--qqnt");
+            AddArg(args, "--qq", qq);
+            AddArg(args, "--target-qq", target);
+            AddArg(args, "--qq-db-dir", db);
+            AddArg(args, "--output", output);
+            AddOptional(args, "--qq-export-dir", txtPrivateExportDir.Text.Trim());
+            AddOptional(args, "--python", txtPrivatePython.Text.Trim());
+            if (exportOnly) args.Add("--qqnt-export-only");
+            if (!exportOnly && chkPrivatePdf.Checked) args.Add("--pdf");
+            if (chkPrivateInstallDeps.Checked) args.Add("--qqnt-install-deps");
+            if (chkPrivateResume.Checked) args.Add("--qqnt-resume");
+            if (chkPrivateNoMedia.Checked) args.Add("--qqnt-no-media");
+            if (chkPrivateKeepTemp.Checked) args.Add("--qqnt-keep-temp");
+
+            string exportDir = txtPrivateExportDir.Text.Trim();
+            if (String.IsNullOrEmpty(exportDir))
+            {
+                exportDir = output.TrimEnd('\\', '/') + "-private-qqnt-export";
+            }
+            if (exportOnly)
+            {
+                StartNode(args, "private-export", exportDir, null, false);
+            }
+            else
+            {
+                StartNode(
+                    args,
+                    "private-report",
+                    output,
+                    Path.Combine(output, "report", "index.html"),
+                    chkPrivateOpenReport.Checked
+                );
+            }
+        }
+
         private void RunDoctor()
+        {
+            RunDoctor(txtPython);
+        }
+
+        private void RunDoctor(TextBox pythonBox)
         {
             List<string> args = new List<string>();
             args.Add("--qqnt-doctor");
-            AddOptional(args, "--python", txtPython.Text.Trim());
+            AddOptional(args, "--python", pythonBox == null ? "" : pythonBox.Text.Trim());
             StartNode(args, "doctor", null, null, false);
         }
 
@@ -1028,6 +1210,11 @@ namespace GroupReportGui
 
         private void ConfirmInstallPython()
         {
+            ConfirmInstallPython(txtPython);
+        }
+
+        private void ConfirmInstallPython(TextBox pythonBox)
+        {
             DialogResult answer = MessageBox.Show(
                 this,
                 "将尝试通过 Windows 的 winget 安装 Python 3.12（当前用户范围），然后安装 QQNT 导出依赖。\r\n\r\n" +
@@ -1040,11 +1227,16 @@ namespace GroupReportGui
 
             List<string> args = new List<string>();
             args.Add("--qqnt-install-python");
-            AddOptional(args, "--python", txtPython.Text.Trim());
+            AddOptional(args, "--python", pythonBox == null ? "" : pythonBox.Text.Trim());
             StartNode(args, "python-install", null, null, false);
         }
 
         private void LocateNtDb()
+        {
+            LocateNtDb(txtQq, txtQqDb);
+        }
+
+        private void LocateNtDb(TextBox qqBox, TextBox dbBox)
         {
             Cursor previousCursor = Cursor;
             Cursor = Cursors.WaitCursor;
@@ -1067,7 +1259,7 @@ namespace GroupReportGui
                 Cursor = previousCursor;
             }
 
-            string qq = txtQq.Text.Trim();
+            string qq = qqBox == null ? "" : qqBox.Text.Trim();
             List<string> exact = new List<string>();
             if (!String.IsNullOrEmpty(qq))
             {
@@ -1102,7 +1294,7 @@ namespace GroupReportGui
             candidates.Sort(StringComparer.OrdinalIgnoreCase);
             string selected = candidates.Count == 1 ? candidates[0] : ChooseNtDbPath(candidates);
             if (String.IsNullOrEmpty(selected)) return;
-            txtQqDb.Text = selected;
+            dbBox.Text = selected;
             lblStatus.Text = "已找到 nt_db";
             AppendLog("已找到 nt_db：" + selected + "。请核对它是否属于当前 QQ 号。");
         }
@@ -1415,6 +1607,8 @@ namespace GroupReportGui
                         ? "Python 辅助安装未完成。请查看日志；也可以到“环境与说明”页点击“打开 Python 下载”，手动安装 Python 3.12 并勾选 Add python.exe to PATH。"
                         : currentTaskMode == "install"
                         ? "QQNT 依赖安装未完成。请检查日志中的网络、代理或 pip 提示。"
+                        : currentTaskMode == "private-report" || currentTaskMode == "private-export"
+                        ? "私聊任务未完成。请查看日志，核对本机 QQ、目标 QQ、nt_db 和私有导出目录；失败目录可在修复后用于“续跑”。"
                         : "任务未完成，请查看窗口底部日志。QQNT 解密失败时不要删除私有导出目录，修复后可使用“续跑”。";
                     MessageBox.Show(
                         this,
@@ -1501,7 +1695,9 @@ namespace GroupReportGui
         {
             btnGenerateJson.Enabled = !busy;
             btnGenerateQq.Enabled = !busy;
+            btnGeneratePrivate.Enabled = !busy;
             btnExportOnly.Enabled = !busy;
+            btnExportPrivate.Enabled = !busy;
             btnQqDoctor.Enabled = !busy;
             btnFindDb.Enabled = !busy;
             btnInstallPython.Enabled = !busy;
@@ -1621,6 +1817,8 @@ namespace GroupReportGui
             if (mode == "doctor") return "QQNT 环境检查";
             if (mode == "install") return "安装 QQNT 依赖";
             if (mode == "python-install") return "辅助安装 Python 与依赖";
+            if (mode == "private-report") return "生成私聊年度报告";
+            if (mode == "private-export") return "导出指定私聊";
             if (mode == "export") return "QQNT 只导出";
             return "生成年度报告";
         }

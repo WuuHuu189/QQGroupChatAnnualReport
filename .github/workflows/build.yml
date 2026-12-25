@@ -35,6 +35,9 @@ jobs:
       - name: Check QQNT exporter environment
         run: node run.js --qqnt-doctor --python python
 
+      - name: Smoke test private-chat report
+        run: node run.js --private --input tests/fixtures/private_sample.json --output dist/private-smoke --year 2026
+
       - name: Build Windows GUI
         shell: powershell
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\gui\build-gui.ps1

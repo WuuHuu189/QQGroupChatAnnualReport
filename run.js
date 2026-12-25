@@ -7,30 +7,43 @@ const { spawnSync } = require("child_process");
 const { pathToFileURL } = require("url");
 
 const { analyze, loadRawRecords, normalizeTimestamp } = require("./lib/analyze");
-const { makeConfigSkeleton, readConfig } = require("./lib/config");
+const { analyzePrivate } = require("./lib/analyze-private");
+const {
+  makeConfigSkeleton,
+  makePrivateConfigSkeleton,
+  readConfig,
+} = require("./lib/config");
 const {
   doctorQqnt,
   installQqntDependencies,
   installPythonRuntime,
   parseGroupIds,
+  parseQqId,
   runQqntExport,
 } = require("./lib/qqnt");
+const { renderPrivateReport } = require("./lib/render-private-report");
 const { renderReport } = require("./lib/render-report");
+const { validatePrivateReport } = require("./lib/validate-private");
 const { validateReport } = require("./lib/validate");
 
 const HELP = `
-群聊年度报告生成器
+群聊与私聊年度报告生成器
 
 用法：
   node run.js --input <群聊.json> [选项]
-  node run.js --qqnt --qq <QQ号> --qq-db-dir <nt_db 目录> [QQNT 选项]
+  node run.js --private --input <私聊.json> [选项]
+  node run.js --qqnt --qq <QQ号> --qq-db-dir <nt_db 目录> --qq-group <群号> [选项]
+  node run.js --private --qqnt --qq <QQ号> --target-qq <目标QQ> --qq-db-dir <nt_db 目录> [选项]
 
 直接读取 JSON 时必填：
-  --input, -i <文件>      原始群聊 JSON
+  --input, -i <文件>      原始群聊或私聊 JSON
+  --private, --c2c        按私聊 direction=发/收 解析 JSON
 
 从本机 QQNT 一键导出时必填：
   --qq <QQ号>             当前登录并运行的 QQ 号
   --qq-db-dir <目录>      当前 QQ 使用的 nt_qq\\nt_db 目录
+  群聊：--qq-group <群号>
+  私聊：--private --target-qq <目标QQ号>
 
 常用选项：
   --output, -o <目录>     输出目录，默认 ./annual-group-report
@@ -42,12 +55,13 @@ const HELP = `
   --browser <程序路径>    指定 Edge 或 Chrome 路径
   --anonymous-group       用“一个群聊”替代从文件名得到的群名
   --anonymous-members     用“群友 01”替代原始成员昵称（默认关闭）
-  --init-config           另存一份匿名配置骨架，供补充昵称、机器人和梗
+  --init-config           另存一份可编辑配置骨架
   --config-out <文件>     --init-config 的输出路径
 
 QQNT 一键流程选项：
   --qqnt                  从本机 QQNT 数据库导出后直接生成报告
   --qq-group <群号>       生成报告时必填；导出模式可逗号分隔多个
+  --target-qq <QQ号>      私聊模式的目标 QQ 号
   --qq-export-dir <目录>  私有导出目录，默认位于报告目录旁的 *-private-qqnt-export
   --qqnt-export-only      只导出 JSON 和媒体，不生成年度报告
   --qqnt-install-deps     安装内置 QQNT 导出器的 Python 依赖
@@ -61,10 +75,11 @@ QQNT 一键流程选项：
 示例：
   node run.js --input "D:\\exports\\group.json" --output "D:\\report" --year 2026 --pdf
   node run.js --qqnt --qq 123456 --qq-db-dir "D:\\QQ\\nt_db" --qq-group 654321 --output "D:\\report" --anonymous-group --pdf
+  node run.js --private --qqnt --qq 123456 --target-qq 654321 --qq-db-dir "D:\\QQ\\nt_db" --output "D:\\report-private" --pdf
 
 提示：
-  报告默认匿名展示成员，默认不复制任何图片。只有配置中明确列在
-  selected_images 的图片才会进入公开报告目录。
+  群聊默认使用原始群名和成员昵称，私聊使用“本机账号 / 对方账号”；
+  默认不复制图片，只有 selected_images 明确列出的图片会进入公开报告目录。
 `.trim();
 
 function parseArgs(argv) {
@@ -79,6 +94,8 @@ function parseArgs(argv) {
     browser: null,
     anonymousGroup: false,
     anonymousMembers: false,
+    private: false,
+    targetQq: null,
     initConfig: false,
     configOut: null,
     qqnt: false,
@@ -112,12 +129,15 @@ function parseArgs(argv) {
     ["--qq-db-dir", "qqDbDir"],
     ["--qq-export-dir", "qqExportDir"],
     ["--qq-group", "qqGroup"],
+    ["--target-qq", "targetQq"],
     ["--python", "python"],
   ]);
   const flagOptions = new Map([
     ["--pdf", "pdf"],
     ["--anonymous-group", "anonymousGroup"],
     ["--anonymous-members", "anonymousMembers"],
+    ["--private", "private"],
+    ["--c2c", "private"],
     ["--init-config", "initConfig"],
     ["--qqnt", "qqnt"],
     ["--qqnt-export-only", "qqntExportOnly"],
@@ -261,7 +281,7 @@ function createPdf(options) {
   const pdfPath = path.join(
     outputDir,
     "report",
-    `${options.year}_群聊年度报告.pdf`
+    options.pdfFileName || `${options.year}_群聊年度报告.pdf`
   );
   fs.copyFileSync(tempPdf, pdfPath);
   fs.rmSync(tempPdf, { force: true });
@@ -382,6 +402,11 @@ function main() {
     process.exitCode = 2;
     return;
   }
+  if (args.targetQq && !args.private) {
+    console.error("--target-qq 只用于 --private 私聊模式。");
+    process.exitCode = 2;
+    return;
+  }
 
   const outputDir = path.resolve(args.output);
   try {
@@ -394,10 +419,11 @@ function main() {
     let audioDir = args.audioDir ? path.resolve(args.audioDir) : null;
     let qqntInfo = null;
     if (args.qqnt) {
-      const requestedGroupIds = parseGroupIds(args.qqGroup);
-      if (!args.qqntExportOnly && requestedGroupIds.length !== 1) {
+      const requestedGroupIds = args.private ? [] : parseGroupIds(args.qqGroup);
+      const targetQq = args.private ? parseQqId(args.targetQq) : null;
+      if (!args.private && !args.qqntExportOnly && requestedGroupIds.length !== 1) {
         throw new Error(
-          "QQNT 直接生成报告时必须用 --qq-group 指定一个群号。多个群请先加 --qqnt-export-only 导出，再分别用 --input 生成。"
+          "群聊 QQNT 直接生成报告时必须用 --qq-group 指定一个群号。多个群请先加 --qqnt-export-only 导出，再分别用 --input 生成。"
         );
       }
       const exportDir = path.resolve(
@@ -412,10 +438,12 @@ function main() {
         console.log(JSON.stringify(installed, null, 2));
       }
       const exported = runQqntExport({
+        mode: args.private ? "c2c" : "group",
         qq: args.qq,
         dbDir: args.qqDbDir,
         exportDir,
         groupIds: requestedGroupIds,
+        targetQq,
         python: args.python,
         installDeps: args.qqntInstallDeps,
         resume: args.qqntResume,
@@ -429,7 +457,8 @@ function main() {
               ok: true,
               mode: "qqnt-export-only",
               export_dir: exported.exportDir,
-              group_json: exported.groupFiles,
+              conversation_type: args.private ? "private" : "group",
+              conversation_json: exported.conversationFiles,
               media_dir: exported.mediaDir,
               audio_dir: exported.audioDir,
               privacy:
@@ -441,14 +470,17 @@ function main() {
         );
         return;
       }
-      if (exported.groupFiles.length !== 1) {
+      const conversationFiles = args.private
+        ? exported.c2cFiles
+        : exported.groupFiles;
+      if (conversationFiles.length !== 1) {
         throw new Error(
-          `QQNT 导出得到 ${exported.groupFiles.length} 个群聊 JSON，无法确定要生成哪一份。` +
-            `请加 --qq-group 群号 指定，或用 --qqnt-export-only 后再按 --input 生成。` +
+          `QQNT 导出得到 ${conversationFiles.length} 个${args.private ? "私聊" : "群聊"} JSON，无法确定要生成哪一份。` +
+            `请检查${args.private ? "目标 QQ" : "--qq-group"}，或用 --qqnt-export-only 后再按 --input 生成。` +
             `\n导出目录：${exported.exportDir}`
         );
       }
-      inputPath = exported.groupFiles[0];
+      inputPath = conversationFiles[0];
       if (!mediaDir && exported.mediaDir && fs.existsSync(exported.mediaDir)) {
         mediaDir = exported.mediaDir;
       }
@@ -471,6 +503,81 @@ function main() {
       : detectLatestYear(inputPath, config);
     if (!Number.isInteger(year) || year < 1970 || year > 9999) {
       throw new Error(`--year 不是有效年份：${args.year}`);
+    }
+
+    if (args.private) {
+      console.log(`正在读取 ${year} 年私聊记录并整理双方数据…`);
+      const result = analyzePrivate({
+        input: inputPath,
+        output: outputDir,
+        year,
+        mediaDir,
+        audioDir,
+        config,
+      });
+
+      writeJson(path.join(outputDir, "data", "report_data.json"), result.reportData);
+      writeJson(path.join(outputDir, "data", "media_index.json"), result.mediaIndex);
+
+      const rendered = renderPrivateReport({
+        reportData: result.reportData,
+        outputDir,
+      });
+      const imageCleanup = sanitizeSelectedImages(outputDir);
+
+      let pdfPath = null;
+      if (args.pdf) {
+        console.log("正在调用本机浏览器打印 PDF…");
+        pdfPath = createPdf({
+          outputDir,
+          browser: args.browser,
+          year,
+          pdfFileName: `${year}_私聊年度报告.pdf`,
+        });
+      }
+
+      if (args.initConfig) {
+        const configOut = path.resolve(
+          args.configOut || path.join(outputDir, "config.suggested.json")
+        );
+        writeJson(configOut, makePrivateConfigSkeleton());
+        console.log(`私聊配置骨架：${configOut}`);
+      }
+
+      const validation = validatePrivateReport({
+        input: inputPath,
+        outputDir,
+        targetQq: args.targetQq ? String(args.targetQq).trim() : null,
+        config,
+        pdfPath,
+      });
+      writeJson(path.join(outputDir, "analysis", "validation.json"), validation);
+
+      const summary = {
+        ok: validation.ok,
+        kind: "private",
+        year,
+        records: result.reportData.overview.raw_records,
+        self_records: result.reportData.overview.self_records,
+        other_records: result.reportData.overview.other_records,
+        active_days: result.reportData.overview.active_days,
+        sessions: result.reportData.sessions.count,
+        html: rendered.htmlPath,
+        pdf: pdfPath,
+        validation: `${validation.passed}/${validation.total}`,
+        selected_images: result.reportData.media.selected_images.length,
+        image_cleanup: imageCleanup.message || imageCleanup.status,
+        ...(qqntInfo ? { qqnt_private_export: qqntInfo.export_dir } : {}),
+        privacy: "公开报告不含目标 QQ；原始私聊导出和媒体只留在私有导出目录。",
+      };
+      console.log(JSON.stringify(summary, null, 2));
+      if (!validation.ok) {
+        const failed = validation.checks.filter((check) => !check.ok);
+        console.error("\n校验未通过：");
+        for (const check of failed) console.error(`- ${check.name}：${check.detail}`);
+        process.exitCode = 1;
+      }
+      return;
     }
 
     console.log(`正在读取 ${year} 年记录并整理成员信息…`);
