@@ -140,7 +140,7 @@ git push -u origin main
 建议使用：
 
 ```text
-v1.4.0 - 群聊与私聊年度报告
+v1.4.1 - 群聊与私聊年度报告（PDF 打印稳定性修复）
 ```
 
 Release 说明中写清：

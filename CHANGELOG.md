@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.4.1 - 2026-12-25
+
+### Fixed
+
+- PDF printing now uses an ASCII temporary directory and copies the finished PDF to the selected output path, avoiding Headless Chromium path failures.
+- Browser discovery now checks standard Edge/Chrome locations, Windows App Paths, PATH and per-user installs.
+- PDF printing retries both `--headless=new` and legacy `--headless`, accepts a valid PDF even when the browser exits unusually, and reports the browser path, modes and exit reason on failure.
+- GUI failure dialogs now clearly distinguish an HTML-success/PDF-failure state and direct users to the detailed log.
+
 ## 1.4.0 - 2026-12-25
 
 ### Added

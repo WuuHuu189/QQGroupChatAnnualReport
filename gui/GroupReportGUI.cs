@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("群聊年度报告生成器")]
 [assembly: AssemblyDescription("从聊天 JSON 或本机 QQNT 数据库生成群聊年度报告")]
 [assembly: AssemblyProduct("群聊年度报告生成器")]
-[assembly: AssemblyVersion("1.4.0.0")]
-[assembly: AssemblyFileVersion("1.4.0.0")]
+[assembly: AssemblyVersion("1.4.1.0")]
+[assembly: AssemblyFileVersion("1.4.1.0")]
 
 namespace GroupReportGui
 {
@@ -317,6 +317,7 @@ namespace GroupReportGui
         private string currentOpenDirectory;
         private string currentOpenHtml;
         private bool currentOpenReportRequested;
+        private readonly StringBuilder taskOutput = new StringBuilder();
 
         public MainForm(string[] args)
         {
@@ -1537,11 +1538,11 @@ namespace GroupReportGui
             process.EnableRaisingEvents = true;
             process.OutputDataReceived += delegate(object sender, DataReceivedEventArgs e)
             {
-                if (e.Data != null) BeginAppendLog(e.Data);
+                if (e.Data != null) BeginTaskOutput(e.Data);
             };
             process.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs e)
             {
-                if (e.Data != null) BeginAppendLog(e.Data);
+                if (e.Data != null) BeginTaskOutput(e.Data);
             };
             process.Exited += delegate
             {
@@ -1564,6 +1565,7 @@ namespace GroupReportGui
             currentOpenDirectory = openDirectory;
             currentOpenHtml = openHtml;
             currentOpenReportRequested = openReport;
+            taskOutput.Clear();
             AppendLog("");
             AppendLog("开始任务：" + ModeLabel(taskMode));
             SetBusy(true);
@@ -1603,7 +1605,13 @@ namespace GroupReportGui
                 AppendLog("任务结束，退出码：" + exitCode);
                 if (currentTaskMode != "doctor")
                 {
-                    string failureText = currentTaskMode == "python-install"
+                    string captured = taskOutput.ToString();
+                    string failureText = captured.IndexOf("PDF", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                        (captured.IndexOf("打印 PDF 失败", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         captured.IndexOf("PDF 输出", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                         captured.IndexOf("目标文件失败", StringComparison.OrdinalIgnoreCase) >= 0)
+                        ? "HTML 报告已经生成，但 PDF 打印未完成。请查看底部日志中的浏览器路径、尝试模式和退出码；也可先打开 HTML 报告，或到“环境与说明”检查 Edge/Chrome。"
+                        : currentTaskMode == "python-install"
                         ? "Python 辅助安装未完成。请查看日志；也可以到“环境与说明”页点击“打开 Python 下载”，手动安装 Python 3.12 并勾选 Add python.exe to PATH。"
                         : currentTaskMode == "install"
                         ? "QQNT 依赖安装未完成。请检查日志中的网络、代理或 pip 提示。"
@@ -1716,12 +1724,16 @@ namespace GroupReportGui
             }
         }
 
-        private void BeginAppendLog(string text)
+        private void BeginTaskOutput(string text)
         {
             if (IsDisposed) return;
             try
             {
-                BeginInvoke((MethodInvoker)delegate { AppendLog(text); });
+                BeginInvoke((MethodInvoker)delegate
+                {
+                    taskOutput.AppendLine(text);
+                    AppendLog(text);
+                });
             }
             catch
             {

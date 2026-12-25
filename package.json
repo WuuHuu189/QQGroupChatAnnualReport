@@ -1,6 +1,6 @@
 {
   "name": "universal-group-chat-annual-report",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "private": true,
   "description": "从 JSON 或本机 QQNT 数据库离线生成匿名、可配置的群聊年度报告 HTML/PDF",
   "bin": {

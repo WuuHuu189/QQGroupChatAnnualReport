@@ -36,7 +36,7 @@ jobs:
         run: node run.js --qqnt-doctor --python python
 
       - name: Smoke test private-chat report
-        run: node run.js --private --input tests/fixtures/private_sample.json --output dist/private-smoke --year 2026
+        run: node run.js --private --input tests/fixtures/private_sample.json --output dist/private-smoke --year 2026 --pdf
 
       - name: Build Windows GUI
         shell: powershell

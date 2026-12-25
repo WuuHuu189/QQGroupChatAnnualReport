@@ -2,6 +2,7 @@
 "use strict";
 
 const fs = require("fs");
+const os = require("os");
 const path = require("path");
 const { spawnSync } = require("child_process");
 const { pathToFileURL } = require("url");
@@ -207,19 +208,131 @@ function writeJson(filePath, value) {
   fs.writeFileSync(filePath, `${JSON.stringify(value, null, 2)}\n`, "utf8");
 }
 
+function registryAppPath(executableName) {
+  if (process.platform !== "win32") return null;
+  const keys = [
+    `HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\${executableName}`,
+    `HKLM\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\App Paths\\${executableName}`,
+    `HKCU\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\${executableName}`,
+  ];
+  for (const key of keys) {
+    const result = spawnSync("reg.exe", ["query", key, "/ve"], {
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    if (result.status !== 0) continue;
+    const match = /REG_SZ\s+(.+)/i.exec(result.stdout || "");
+    if (!match) continue;
+    const candidate = match[1].trim().replace(/^"|"$/g, "");
+    if (candidate && fs.existsSync(candidate)) return candidate;
+  }
+  return null;
+}
+
+function findOnPath(executableName) {
+  if (process.platform !== "win32") return null;
+  const result = spawnSync("where.exe", [executableName], {
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (result.status !== 0) return null;
+  return (
+    String(result.stdout || "")
+      .split(/\r?\n/)
+      .map((item) => item.trim())
+      .find((item) => item && fs.existsSync(item)) || null
+  );
+}
+
 function findBrowser(explicitPath) {
-  const candidates = [
-    explicitPath,
-    process.env.GROUP_REPORT_BROWSER,
-    "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe",
-    "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
-    "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/usr/bin/google-chrome",
-    "/usr/bin/chromium",
-    "/usr/bin/chromium-browser",
-  ].filter(Boolean);
+  const candidates = [];
+  const add = (candidate) => {
+    if (!candidate) return;
+    const resolved = path.isAbsolute(candidate)
+      ? candidate
+      : candidate.includes(path.sep)
+      ? path.resolve(candidate)
+      : candidate;
+    candidates.push(resolved);
+  };
+  add(explicitPath);
+  add(process.env.GROUP_REPORT_BROWSER);
+
+  const programFiles = process.env.ProgramFiles || "C:\\Program Files";
+  const programFilesX86 =
+    process.env["ProgramFiles(x86)"] || "C:\\Program Files (x86)";
+  const localAppData = process.env.LOCALAPPDATA || "";
+  if (process.platform === "win32") {
+    add(
+      path.join(
+        programFilesX86,
+        "Microsoft",
+        "Edge",
+        "Application",
+        "msedge.exe"
+      )
+    );
+    add(
+      path.join(
+        programFiles,
+        "Microsoft",
+        "Edge",
+        "Application",
+        "msedge.exe"
+      )
+    );
+    if (localAppData) {
+      add(
+        path.join(
+          localAppData,
+          "Microsoft",
+          "Edge",
+          "Application",
+          "msedge.exe"
+        )
+      );
+    }
+    add(
+      path.join(
+        programFiles,
+        "Google",
+        "Chrome",
+        "Application",
+        "chrome.exe"
+      )
+    );
+    add(
+      path.join(
+        programFilesX86,
+        "Google",
+        "Chrome",
+        "Application",
+        "chrome.exe"
+      )
+    );
+    if (localAppData) {
+      add(
+        path.join(
+          localAppData,
+          "Google",
+          "Chrome",
+          "Application",
+          "chrome.exe"
+        )
+      );
+    }
+    add(registryAppPath("msedge.exe"));
+    add(registryAppPath("chrome.exe"));
+    add(findOnPath("msedge.exe"));
+    add(findOnPath("chrome.exe"));
+  } else {
+    add("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome");
+    add("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge");
+    add("/usr/bin/google-chrome");
+    add("/usr/bin/microsoft-edge");
+    add("/usr/bin/chromium");
+    add("/usr/bin/chromium-browser");
+  }
   return candidates.find((candidate) => fs.existsSync(candidate)) || null;
 }
 
@@ -230,66 +343,149 @@ function isInside(parent, child) {
   return target.startsWith(prefix);
 }
 
+function isAsciiPath(value) {
+  return /^[\x20-\x7e]+$/.test(String(value || ""));
+}
+
+function createPdfWorkspace(outputDir) {
+  const roots = [
+    os.tmpdir(),
+    process.env.TEMP,
+    process.env.TMP,
+    process.env.PUBLIC
+      ? path.join(process.env.PUBLIC, "Documents")
+      : null,
+    process.env.SystemDrive ? path.join(process.env.SystemDrive, "Temp") : null,
+    path.join(outputDir, "tmp"),
+  ]
+    .filter(Boolean)
+    .filter((root, index, values) => values.indexOf(root) === index);
+
+  for (const root of roots) {
+    if (!isAsciiPath(root) || !fs.existsSync(root)) continue;
+    try {
+      fs.accessSync(root, fs.constants.W_OK);
+      const workspace = fs.mkdtempSync(path.join(root, "GroupReportPDF-"));
+      return { root, workspace };
+    } catch {
+      // Try another known-writable root.
+    }
+  }
+
+  const fallback = fs.mkdtempSync(path.join(os.tmpdir(), "GroupReportPDF-"));
+  return { root: os.tmpdir(), workspace: fallback };
+}
+
+function isPdfFile(filePath) {
+  try {
+    const stat = fs.statSync(filePath);
+    if (!stat.isFile() || stat.size < 1000) return false;
+    const descriptor = fs.openSync(filePath, "r");
+    try {
+      const header = Buffer.alloc(5);
+      fs.readSync(descriptor, header, 0, 5, 0);
+      return header.toString("ascii") === "%PDF-";
+    } finally {
+      fs.closeSync(descriptor);
+    }
+  } catch {
+    return false;
+  }
+}
+
 function createPdf(options) {
   const browser = findBrowser(options.browser);
   if (!browser) {
     throw new Error(
-      "没有找到 Edge 或 Chrome。请用 --browser 指定浏览器，或不加 --pdf 仅生成 HTML。"
+      "没有找到 Microsoft Edge 或 Google Chrome。" +
+        "请安装其中一个，或用 --browser 指向浏览器可执行文件；也可以先不加 --pdf 仅生成 HTML。"
     );
   }
   const outputDir = path.resolve(options.outputDir);
-  const tmpDir = path.join(outputDir, "tmp");
-  const profileDir = path.join(tmpDir, "browser-profile");
-  const tempPdf = path.join(tmpDir, "report-print.pdf");
-  fs.mkdirSync(tmpDir, { recursive: true });
-  if (!isInside(tmpDir, profileDir)) {
-    throw new Error("浏览器临时目录解析异常，已停止打印。");
-  }
-  fs.rmSync(profileDir, { recursive: true, force: true });
-  fs.rmSync(tempPdf, { force: true });
-
-  const htmlUrl = pathToFileURL(path.join(outputDir, "report", "index.html")).href;
-  const result = spawnSync(
-    browser,
-    [
-      "--headless=new",
-      "--disable-gpu",
-      "--hide-scrollbars",
-      "--no-sandbox",
-      `--user-data-dir=${profileDir}`,
-      "--run-all-compositor-stages-before-draw",
-      "--virtual-time-budget=7000",
-      `--print-to-pdf=${tempPdf}`,
-      "--no-pdf-header-footer",
-      "--print-color-adjust=exact",
-      htmlUrl,
-    ],
-    {
-      encoding: "utf8",
-      timeout: 120000,
-      windowsHide: true,
-    }
-  );
-  if (result.error || result.status !== 0 || !fs.existsSync(tempPdf)) {
-    const detail = [result.error?.message, result.stderr, result.stdout]
-      .filter(Boolean)
-      .join("\n")
-      .trim()
-      .slice(-1200);
-    throw new Error(`浏览器打印 PDF 失败。${detail ? `\n${detail}` : ""}`);
-  }
   const pdfPath = path.join(
     outputDir,
     "report",
     options.pdfFileName || `${options.year}_群聊年度报告.pdf`
   );
-  fs.copyFileSync(tempPdf, pdfPath);
-  fs.rmSync(tempPdf, { force: true });
-  fs.rmSync(profileDir, { recursive: true, force: true });
+  if (!fs.existsSync(path.dirname(pdfPath))) {
+    throw new Error(`PDF 输出目录不存在：${path.dirname(pdfPath)}`);
+  }
+
+  const temp = createPdfWorkspace(outputDir);
+  const profileDir = path.join(temp.workspace, "browser-profile");
+  const tempPdf = path.join(temp.workspace, "report-print.pdf");
+  if (!isInside(temp.root, temp.workspace)) {
+    throw new Error("浏览器临时目录解析异常，已停止打印。");
+  }
+
+  const htmlUrl = pathToFileURL(path.join(outputDir, "report", "index.html")).href;
+  const headlessModes = ["--headless=new", "--headless"];
+  const failures = [];
+  let created = false;
+
   try {
-    fs.rmdirSync(tmpDir);
-  } catch {
-    // The directory may contain files created by the browser or another run.
+    for (const headlessMode of headlessModes) {
+      fs.rmSync(profileDir, { recursive: true, force: true });
+      fs.rmSync(tempPdf, { force: true });
+      const result = spawnSync(
+        browser,
+        [
+          headlessMode,
+          "--disable-gpu",
+          "--hide-scrollbars",
+          "--no-sandbox",
+          "--disable-extensions",
+          "--allow-file-access-from-files",
+          `--user-data-dir=${profileDir}`,
+          "--run-all-compositor-stages-before-draw",
+          "--virtual-time-budget=10000",
+          `--print-to-pdf=${tempPdf}`,
+          "--no-pdf-header-footer",
+          "--print-color-adjust=exact",
+          htmlUrl,
+        ],
+        {
+          encoding: "utf8",
+          timeout: 180000,
+          windowsHide: true,
+        }
+      );
+      if (isPdfFile(tempPdf)) {
+        created = true;
+        break;
+      }
+      const detail = [result.error?.message, result.stderr, result.stdout]
+        .filter(Boolean)
+        .join("\n")
+        .trim()
+        .slice(-1000);
+      failures.push(
+        `${headlessMode}（退出码 ${result.status ?? "未知"}）${
+          detail ? `\n${detail}` : "未生成 PDF 文件"
+        }`
+      );
+    }
+    if (!created) {
+      throw new Error(
+        "浏览器打印 PDF 失败。\n" +
+          `浏览器：${browser}\n` +
+          `尝试模式：${headlessModes.join("、")}\n` +
+          failures.join("\n---\n") +
+          "\n可尝试用 --browser 指定 Edge/Chrome，或先不加 --pdf 仅生成 HTML。"
+      );
+    }
+
+    try {
+      fs.copyFileSync(tempPdf, pdfPath);
+    } catch (error) {
+      throw new Error(
+        `PDF 已打印，但写入目标文件失败：${pdfPath}\n${error.message}\n请关闭占用该 PDF 的程序，或更换输出目录。`
+      );
+    }
+  } finally {
+    if (isInside(temp.root, temp.workspace)) {
+      fs.rmSync(temp.workspace, { recursive: true, force: true });
+    }
   }
   return pdfPath;
 }

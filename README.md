@@ -540,7 +540,7 @@ JSON 输入模式不会读取数据库、ZIP、HTML 导出或分片 JSON；遇�
 | 成员昵称不想显示 | 报告默认使用聊天中的最新昵称 | 加 `--anonymous-members`，或在配置中设 `"anonymous_members": true`；也可用 `public_display_names` 只替换个别人 |
 | 聊天原文含敏感信息 | 自动热梗示例或手写片段带出私事 | 用 `blocked_phrases` 排除，手写 `moments`，在 `forbidden_tokens` 加入具体词，并人工检查最终页面 |
 | 文件特别大 | JSON 解析占用较多内存、速度慢 | 当前实现把输入读入内存；几百 MB 以内通常可用，更大的文件建议按年或按月预先拆成单年 JSON |
-| 无法生成 PDF | 提示找不到 Edge / Chrome | 用 `--browser` 指定路径，或先不加 `--pdf`，HTML 本身已完全离线可用 |
+| 无法生成 PDF | 提示找不到浏览器或 Headless 打印失败 | 程序会自动检查标准路径、注册表 App Paths 和 PATH，并使用纯英文临时目录尝试 `--headless=new` / `--headless`；仍失败时按日志用 `--browser` 指定路径，HTML 已生成不会丢 |
 | 中文 PDF 字体不一致 | 打印后字形变了 | HTML 优先使用 Microsoft YaHei、PingFang SC、Noto Sans CJK；在不同系统打印前预览一次 |
 | PowerShell 脚本被禁止 | `npm.ps1` 或 `.ps1` 无法执行 | 直接运行 `node run.js`；需要包装脚本时用 `powershell -ExecutionPolicy Bypass -File run.ps1 ...` |
 | 页面看起来太空 | 图片、名场面或群友数量很少 | 这是数据本身较少；可以用配置补充 `moments`、`selected_images` 和文案，但不要编造事件 |
